@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="NetGraph — a local network topology visualizer that discovers and maps devices on your LAN using TCP scanning and ARP.">
+    <title>NetGraph - Network Topology Visualizer</title>
+    <link rel="stylesheet" href="/style.css">
+    <script src="/vendor/cytoscape.min.js"></script>
+</head>
+<body>
+
+    <!-- App wrapper: flex column, full viewport height, scroll-safe -->
+    <div id="app-wrapper">
+
+        <!-- Header -->
+        <header id="app-header">
+            <div class="header-left">
+                <svg class="header-logo" width="28" height="28" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <circle cx="14" cy="14" r="12" stroke="#3b82f6" stroke-width="2" fill="none"/>
+                    <circle cx="14" cy="6" r="2.5" fill="#3b82f6"/>
+                    <circle cx="6" cy="20" r="2.5" fill="#3b82f6"/>
+                    <circle cx="22" cy="20" r="2.5" fill="#3b82f6"/>
+                    <line x1="14" y1="8.5" x2="6" y2="17.5" stroke="#3b82f6" stroke-width="1.5"/>
+                    <line x1="14" y1="8.5" x2="22" y2="17.5" stroke="#3b82f6" stroke-width="1.5"/>
+                    <line x1="8.5" y1="20" x2="19.5" y2="20" stroke="#3b82f6" stroke-width="1.5"/>
+                </svg>
+                <h1 class="header-title">NetGraph</h1>
+                <span class="header-subtitle">Network Topology Visualizer</span>
+            </div>
+            <div class="header-right">
+                <span id="version-label" class="version-badge">v1.0.0</span>
+                <div class="status-wrapper">
+                    <div id="status-dot" class="status-dot status-dot--disconnected" title="Disconnected"></div>
+                    <span id="status-text" class="status-text">Connecting...</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- Main Content -->
+        <main id="app-main">
+
+            <!-- Left Sidebar -->
+            <aside id="sidebar" class="glass-panel sidebar">
+                <div class="sidebar-section">
+                    <label class="sidebar-label" for="interface-select">Network Interface</label>
+                    <select id="interface-select" class="input-field">
+                        <option value="">Loading interfaces...</option>
+                    </select>
+                </div>
+
+                <div class="sidebar-section">
+                    <label class="sidebar-label" for="custom-subnet">Custom Subnet</label>
+                    <input
+                        type="text"
+                        id="custom-subnet"
+                        class="input-field"
+                        placeholder="192.168.1.0/24"
+                        autocomplete="off"
+                        spellcheck="false"
+                    >
+                </div>
+
+                <div class="sidebar-section">
+                    <button id="scan-btn" class="btn btn--primary btn--full" disabled>
+                        <span class="btn-icon">&#9655;</span>
+                        <span class="btn-text">Scan Network</span>
+                    </button>
+                    <button id="cancel-btn" class="btn btn--danger btn--full btn--hidden">
+                        <span class="btn-icon">&#9632;</span>
+                        <span class="btn-text">Cancel Scan</span>
+                    </button>
+                </div>
+
+                <div class="sidebar-section">
+                    <div id="progress-container" class="progress-container progress-container--hidden">
+                        <div class="progress-track">
+                            <div id="progress-bar" class="progress-bar" style="width: 0%"></div>
+                        </div>
+                        <span id="progress-text" class="progress-text">0 / 0</span>
+                    </div>
+                    <div id="device-count" class="device-count">0 devices found</div>
+                </div>
+
+                <div class="sidebar-section sidebar-section--grow">
+                    <label class="sidebar-label">Discovered Devices</label>
+                    <ul id="device-list" class="device-list"></ul>
+                </div>
+            </aside>
+
+            <!-- Center Graph Container -->
+            <div id="graph-area" class="graph-area">
+                <div id="cy" class="cy-container"></div>
+                <div id="empty-state" class="empty-state">
+                    <svg class="empty-state-icon" width="64" height="64" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <circle cx="32" cy="32" r="28" stroke="rgba(255,255,255,0.1)" stroke-width="2" stroke-dasharray="6 4"/>
+                        <circle cx="32" cy="20" r="5" stroke="rgba(255,255,255,0.15)" stroke-width="1.5" fill="none"/>
+                        <circle cx="18" cy="44" r="5" stroke="rgba(255,255,255,0.15)" stroke-width="1.5" fill="none"/>
+                        <circle cx="46" cy="44" r="5" stroke="rgba(255,255,255,0.15)" stroke-width="1.5" fill="none"/>
+                        <line x1="32" y1="25" x2="18" y2="39" stroke="rgba(255,255,255,0.08)" stroke-width="1.5"/>
+                        <line x1="32" y1="25" x2="46" y2="39" stroke="rgba(255,255,255,0.08)" stroke-width="1.5"/>
+                        <line x1="23" y1="44" x2="41" y2="44" stroke="rgba(255,255,255,0.08)" stroke-width="1.5"/>
+                    </svg>
+                    <p class="empty-state-text">No devices found</p>
+                    <p class="empty-state-subtext">Select a network interface and click Scan to discover your network.</p>
+                </div>
+                <div id="toast-container" class="toast-container"></div>
+            </div>
+
+            <!-- Right Detail Panel -->
+            <div id="detail-panel" class="glass-panel detail-panel detail-panel--hidden">
+                <div class="detail-header">
+                    <div id="detail-type-badge" class="detail-type-badge">Unknown</div>
+                    <button id="detail-close-btn" class="detail-close-btn" title="Close panel">&times;</button>
+                </div>
+                <div class="detail-body">
+                    <div class="detail-field">
+                        <span class="detail-label">Hostname</span>
+                        <span id="detail-hostname" class="detail-value">-</span>
+                    </div>
+                    <div class="detail-field">
+                        <span class="detail-label">IP Address</span>
+                        <span id="detail-ip" class="detail-value">-</span>
+                    </div>
+                    <div class="detail-field">
+                        <span class="detail-label">MAC Address</span>
+                        <span id="detail-mac" class="detail-value">-</span>
+                    </div>
+                    <div class="detail-field">
+                        <span class="detail-label">Vendor</span>
+                        <span id="detail-vendor" class="detail-value">-</span>
+                    </div>
+                    <div class="detail-field">
+                        <span class="detail-label">Device Type</span>
+                        <span id="detail-type" class="detail-value">-</span>
+                    </div>
+                    <div class="detail-field">
+                        <span class="detail-label">OS Hint</span>
+                        <span id="detail-os" class="detail-value">-</span>
+                    </div>
+                    <div class="detail-field">
+                        <span class="detail-label">Services</span>
+                        <span id="detail-services" class="detail-value">-</span>
+                    </div>
+                    <div class="detail-field" id="detail-ports-field" style="display: none;">
+                        <span class="detail-label">Open Ports</span>
+                        <span id="detail-ports" class="detail-value detail-value--ports">-</span>
+                    </div>
+                    <div class="detail-field" id="detail-http-field" style="display: none;">
+                        <span class="detail-label">Web Title</span>
+                        <span id="detail-http-title" class="detail-value detail-value--http">-</span>
+                    </div>
+                    <div class="detail-field" id="detail-discovery-field" style="display: none;">
+                        <span class="detail-label">Discovery</span>
+                        <span id="detail-discovery" class="detail-value">-</span>
+                    </div>
+                    <div class="detail-field" id="detail-self-field" style="display: none;">
+                        <span class="detail-label">Note</span>
+                        <span class="detail-self-badge">This Device</span>
+                    </div>
+                </div>
+            </div>
+
+        </main>
+
+    </div><!-- /#app-wrapper -->
+
+    <script src="/app.js"></script>
+</body>
+</html>
